@@ -1,0 +1,656 @@
+% Independent preprint. Layout based on the AI4Math template, edition 2.0.
+\documentclass[twoside,11pt]{article}
+\usepackage[preprint]{jmlr2e}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\hypersetup{pdftitle={How Many Attempts Does Centered MaxRL Need? Minimax Bias and Update Noise},pdfauthor={}}
+\ShortHeadings{Minimax Bias and Update Noise in Centered MaxRL}{}
+\firstpageno{1}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\sech}{\operatorname{sech}}
+\newcommand{\acosh}{\operatorname{arcosh}}
+\newcommand{\atanh}{\operatorname{artanh}}
+\newcommand{\raw}{\mathrm{unit}}
+\newcommand{\pos}{\mathrm{pos}}
+\newcommand{\sgn}{\mathrm{sgn}}
+\newcommand{\risk}{\mathcal{R}}
+\begin{document}
+\title{How Many Attempts Does Centered MaxRL Need?\\
+Minimax Bias and Update Noise}
+\author{}
+\maketitle
+\thispagestyle{plain}
+\raggedbottom
+
+\begin{abstract}
+A question that is rarely answered correctly often gives no update in a group of independent attempts. Can a trainer compensate by changing only the weight assigned to each success count? We study the worst scaling error against a log-success gradient, with an unknown success probability bounded below by $\rho$. With $n$ attempts, the optimal nonnegative table has error $\exp[-\Theta((n-1)\rho)]$ for $\rho\le 1/8$, even with unlimited weights. Signed tables can do better. We determine the order of the optimal negative log error under every positive second-moment budget for bounded scalar scores. At $\rho=0.1$ and a $5\%$ tolerance, the minimum numbers of attempts are 30 for unit weights, 24 for constant weights, nine for nonnegative tables and seven for signed tables. A worst second moment at most two raises both table minima to ten. Preserving variance or mean squared error can be much more restrictive. Two shared-parameter experiments illustrate why lower bias gives no guarantee of higher accuracy.
+\end{abstract}
+\begin{keywords}
+policy gradients, reinforcement learning with verifiable rewards, MaxRL, Bernstein polynomials, minimax estimation
+\end{keywords}
+
+\section{A group with one correct answer}
+
+Suppose a model has a one-in-ten chance of getting a question right. With eight attempts, even one success is useful evidence. Giving extra weight to groups with exactly one success can make the average update closer to the desired gradient. It also makes training more sensitive to which groups happened to get lucky.
+
+For the centered update in Algorithm~1 of \citet{maxrl}, the average multiplier on the log-success gradient at that question is $1-0.9^7$. Multiplying just the one-success update by $1.89$ lowers the worst multiplier error on $[0.1,1]$ from $0.47830$ to $0.14721$. Yet for a binary logistic policy with that same one-in-ten chance, the single-group mean squared error (MSE) increases from $0.35562$ to $0.57278$. We ask which part of this tradeoff is inevitable, even for a trainer free to optimize the whole table.
+
+\paragraph{What can be changed?}
+The trainer picks a table in advance. The model is frozen while a group is drawn. Each attempt gives a binary reward and a scalar score, such as the derivative of the log probability of the response along a specified direction. The table sees the count of successes. It cannot use the true probability, an estimate from past groups or the observed scores. The score enters the update linearly. We use log success as a reference that values proportional improvements. Increasing the average probability of a correct answer can be a different goal.
+
+\paragraph{Main findings.}
+Centering leaves $d=n-1$ effective trials in the mean. Nonnegative weights buy at most a constant factor in the error exponent of unit weights. With signs allowed, a larger second-moment budget $V$ enters the rate through $\log V$ before a degree limit takes over. We give a constructive rate, a sharp transition in the rare-success limit, and finite certificates for the actual squared update. In the eight-attempt example, holding the worst second moment at its original level allows error $0.35402$. Also preserving the original worst variance and MSE leaves error at least $0.47746$. This distinction matters when deciding whether to replace an existing estimator.
+
+\paragraph{Scope.}
+These results concern a single update with independent attempts and per-question aggregation. The bound on the score sets the units of the noise budget. We impose no lower bound on the gradient. An almost vanishing average gradient over several questions may be reversed by small differences in their multipliers. Section~\ref{sec:training} tests this explicitly.
+
+\section{Which weights are possible?}\label{sec:model}
+
+Let $(R_i,S_i)_{i=1}^n$ be independent copies of $(R,S)$ with $R\in\{0,1\}$,
+$p=\Pr(R=1)\in[\rho,1)$, $0<\rho<1$, $q=1-p$, $\E S=0$, and $n\ge2$.
+Write $g=\E[S\mid R=1]$, so $\E[S\mid R=0]=-pg/q$.
+For a likelihood score and a fixed verifier, differentiation under the expectation gives $g=\partial\log p$. Our probabilistic model needs only the mean condition and integrability. The cost and risk results impose $|S|\le1$.
+Set $K=\sum_i R_i$, $a_0=0$, and
+\begin{equation}\label{eq:update}
+ G_a=\begin{cases}
+ a_K\left(\dfrac{\sum_i R_i S_i}{K}-\dfrac{\sum_i S_i}{n}\right),& K>0,\\[2mm]
+ 0,& K=0 .
+ \end{cases}
+\end{equation}
+All-success groups also give zero. The value $a_n$ has no effect here and may be set to zero. The $d$ entries $a_1,\ldots,a_d$ are the free parameters. Write $B_{d,k}(p)=\binom{d}{k}p^k q^{d-k}$, zero for indices outside $0,\ldots,d$, and $B_da=\sum_k B_{d,k}a_k$.
+
+\begin{proposition}\label{prop:mean}
+The mean is $gP_a(p)$, with $P_a=B_da$. Every polynomial of degree at most $d$ vanishing at zero occurs exactly once. Among randomized rules linear in the scores, with coefficients integrable for each reward string, depending only on the reward string and independent randomness and summing to zero on each realization, a table suffices to preserve the mean and weakly decrease second moment, variance and MSE at every law.
+\end{proposition}
+\begin{proof}
+Given $0<k<n$, the score difference in \eqref{eq:update} is $(1-k/n)$ times the difference of the two class averages. Its mean is $(1-k/n)g/q$. Use
+$B_{n,k}(1-k/n)=qB_{d,k}$. The basis assertion follows by dividing by $q^d$ and using powers of $p/q$.
+
+Average a general rule over the randomness and all permutations of the $n$ pairs. Exchangeability preserves the mean and Jensen's inequality gives the risk comparisons. The resulting coefficients on successes and failures, say $c_k^+,c_k^-$, satisfy $kc_k^++(n-k)c_k^-=0$. On mixed groups take $a_k=nk c_k^+/(n-k)$. On constant groups all coefficients vanish. This also preserves nonnegativity of success coefficients. A reward-based stopping rule capped at $n$ can be padded with ignored draws and included if its realized coefficients sum to zero. An expected-cost constraint alone does not give such a cap.
+\end{proof}
+
+We use the polynomial itself at $g=0$ and its continuous extension at $p=1$. Define
+\[
+ \delta(a)=\max_{\rho\le p\le1}|1-P_a(p)|,\qquad
+ U(a)=\sup_{\rho\le p<1,\ |S|\le1,\ \E S=0}\E G_a^2.
+\]
+Write $\delta_+(V)$ and $\delta_\pm(V)$ for the minimum of $\delta(a)$ under $U(a)\le V$ with nonnegative and arbitrary real entries, respectively. A missing cap means $V=\infty$. These minima exist. Bounded error controls the table by interpolation at $d$ distinct positive points, and the feasible sets are closed. No table attains zero error since $P_a(0)=0$. If positive probabilities arbitrarily close to zero are included, the optimum is one, attained by the zero table.
+
+\subsection{What is already known}
+
+\citet[Sections 4 and 7]{davis} derive the Bernstein representation of reward-weighted gradients and propose designing estimators by approximation. \citet[Theorem 3]{zhang} characterizes the functions multiplying $\partial p$ for general fixed-size reward-only linear rules. A change of reference from $\partial p$ to $\partial\log p$ multiplies their polynomial by $p$. The degree of the latter multiplier can reach $n$. For example, omitting the subtraction in \eqref{eq:update} gives $B_n a$ with $a_n$ now free. Another convention subtracts the all-sample mean even on all-failure groups, as in Eq.~(10) of \citet{maxrl}. This preserves the mean of the direct estimator when the subtraction has constant coefficient. Dropping both terms at zero successes, as in their implementation, changes the mean.
+
+\citet[Equations 2--3]{sera} give the centered unit multiplier $1-q^{n-1}$ and study a different lever, allocating more trials to harder prompts using historical information. \citet[Sections 2.3 and 4.2]{rl2ml} designs a family of count weights and decomposes the variance of the direct estimator. These results already explain attenuation, the finite-degree obstruction to unbiasedness and the importance of noise. Here we optimize over the entire table subject to a constraint on the centered update itself. The failure scores enter this constraint.
+
+There is a second interpretation. If $X\sim\operatorname{Bin}(d-1,p)$, then $P_a=p\,\E[d\,a_{X+1}/(X+1)]$ by shifting the index. The multiplier error equals the absolute relative bias of an estimator of $1/p$. The unit table gives the Fattorini estimator discussed by \citet{wei}. This identity concerns the mean. Two estimators with the same multiplier can see different score noise. For example, take the direct successful average for the first $n-1$ attempts, using zero on failure, and compare it to the centered unit estimator on all $n$. Both have multiplier $1-q^{n-1}$. For $n=2$, $p=1/2$, $S=R-p$, the former is $1/2$ with probability $1/2$ and zero otherwise. The latter is $1/2$ on mixed groups, also with probability $1/2$. But if $S$ is an independent symmetric sign at this same $p$, the former second moment is $1/2$ and the latter is $1/4$. The score noise in \eqref{eq:update} therefore requires a separate calculation.
+
+Polynomial estimators for unseen species \citep{wu} and for extrapolating pass probabilities \citep{pass} also balance error against growth of coefficients. The latter work bounds the degree-elevated Bernstein coefficients of a Chebyshev polynomial in Lemma~A.1. We will use a power substitution instead. It has a precedent in low-weight approximations of Boolean OR by blocks \citep[Section 4]{or}. The constrained polynomial problem in Section~\ref{sec:extensions} is closely related to extrapolation in optimization \citep{barre}. Our main problem does not assume a bound on each coefficient.
+
+\section{The cost of the centered update}\label{sec:cost}
+
+Write $g=qD$ and $\E[S\mid R=0]=-pD$. The admissible range is $|D|\le b=1/\max(p,q)$. Define
+\begin{align}
+ w_k(p)&=B_{n,k}(p)(1-k/n)^2
+ \left[b^2+\frac{1-q^2b^2}{k}+\frac{1-p^2b^2}{n-k}\right],
+ \quad 1\le k\le d, \label{eq:w}\\
+ M_a(p)&=\sum_{k=1}^d w_k(p)a_k^2,\qquad
+ Z_a(p)=q\sum_{k=1}^d B_{d,k}(p)a_k^2/k . \nonumber
+\end{align}
+
+\begin{theorem}\label{thm:cost}
+At fixed $p$ the respective worst second moment, variance and MSE about $g$ are
+\begin{align*}
+ &M_a,\qquad \max\{Z_a,M_a-q^2b^2P_a^2\},\qquad
+ \max\{Z_a,M_a+q^2b^2(1-2P_a)\}.
+\end{align*}
+Moreover, with $V_0=1+1/n$,
+\begin{equation}\label{eq:control}
+ U(a)\le V_0\max_k |a_k|^2,\qquad
+ (B_d|a|)(p)\le\sqrt{M_a(p)}\quad (p\le1/2).
+\end{equation}
+\end{theorem}
+\begin{proof}
+Conditionally on the reward string, the two sets of scores are independent. On a mixed group the conditional second moment divided formally by $a_k^2(1-k/n)^2$ is
+\[
+ D^2+\frac{\Var(S\mid R=1)}k+\frac{\Var(S\mid R=0)}{n-k}.
+\]
+This is a multiplicative identity, including zero weights. At fixed means take conditional scores in $\{-1,1\}$ with the given means. They maximize both variances. The resulting expression is affine in $D^2$ with slope $1-q^2/k-p^2/(n-k)>0$. Thus the same $D=b$ attains the second-moment maximum for every mixed count. At $D=0$ the second moment simplifies to $Z_a$. Subtract the squared mean for variance, or add $g^2-2g\E G_a$ for MSE. The functions are still affine in $D^2$, so one of its two endpoints suffices. These distributions can be realized as scores at the origin of exponential tilts of the finite joint law by $\exp(\theta S)$ since $\E S=0$.
+
+Under this extremal law with $D=b$, either every success score is $1$ or every failure score is $-1$. Hence the unit update lies between zero and $T=1-\sum_i S_i/n$, with $\E T^2=V_0$. This gives the upper bound. For $p\le1/2$, $G_a=a_K T$ including the two constant strings, taking $a_n=0$. Then $\E |G_a|=B_d|a|$ by Proposition~\ref{prop:mean}, proving the other bound.
+\end{proof}
+
+Two further identities will be useful. On $p\le1/2$ the same law gives
+\begin{equation}\label{eq:ode}
+ \E[G_aT]=V_0P_a-\frac{p}{n}P_a',\qquad
+ M_a=V_0 B_d(a^2)-\frac{p}{n}(B_d(a^2))'.
+\end{equation}
+Indeed $\E[T^2\mid K=k]=(n-k)(n-k+1-2p)/(n^2q^2)$. Multiply by $B_{n,k}a_k$ or $B_{n,k}a_k^2$ and use $pq B'_{d,k}=(k-dp)B_{d,k}$. For the simpler logistic score $S=R-p$ the second moment is $q\sum_k B_{d,k}(1-k/n)a_k^2$. It is within a factor four of $M_a$ because the extremal squared difference of the two class means is at most four pointwise and the logistic difference is one.
+
+\section{Optimal error exponents}\label{sec:rate}
+
+Let $t=d\rho$, $F(x)=\min\{x,x^2\}$ and use natural logarithms. We write $\asymp$ for comparison in both directions with universal positive constants.
+
+\begin{theorem}\label{thm:rate}
+For $0<\rho\le1/8$ and every $d\ge1$, the following bounds hold.
+\begin{enumerate}
+\item For $V_0\le V\le\infty$,
+\[
+ -\log\delta_+(V)\asymp t,\qquad
+ -\log\delta_\pm(V)\asymp F\left(\min\{d\sqrt{\rho},\sqrt{t(1+t+\log V)}\}\right).
+\]
+\item For $0<V<V_0$, put $s=\sqrt{V/V_0}$. For either class,
+\[
+ -\log\delta(V)\asymp\min\{st,-\log(1-s)\}.
+\]
+\item At zero budget the error is one. At unlimited budget the exact signed error, for every $0<\rho<1$, is
+\[
+ \delta_\pm(\infty)=\sech(2d\atanh\sqrt{\rho}).
+\]
+\end{enumerate}
+\end{theorem}
+
+Thus a fixed budget above the reference level allows the same exponent order for both classes. Dropping nonnegativity changes the order in some growing-budget regimes. For example, with $t=1$ a polynomial budget in $d$ of fixed positive degree gives a negative log error of order $\sqrt{\log d}$, far below the unconstrained order $\sqrt d$. The reference level $V_0$ is a convenient uniform bound. It need not equal the exact unit-table cost.
+
+\subsection{A lower bound on error from local information}
+
+Write $T_j$ for the Chebyshev polynomial with $T_j(\cos u)=\cos(ju)$. For $x>1$ it equals $\cosh(j\acosh x)$. We give the extrapolation argument since the endpoint factor in the remainder matters when $d\rho$ is small.
+
+\begin{lemma}\label{lem:local}
+Suppose $P=B_da$, $a_0=0$, and $|P-1|\le\delta$ on $[\rho,1]$. Put $H\ge1+d\rho$. Assume either $H\ge d/16$ or, for $R=2H/d$, $r=3R$, $z=r/(1+2r)$,
+\[
+ (B_d|a|)(z)\le 2 e^{2H}.
+\]
+Then $-\log\delta\lesssim F(\min\{d\sqrt{\rho},\sqrt{d\rho H}\})$ for $0<\rho\le1/8$.
+\end{lemma}
+\begin{proof}
+For $\rho<L$, take the $m+1$ extrema of the degree-$m$ Chebyshev polynomial mapped to $[\rho,L]$, including both endpoints. For $m\ge1$ the absolute sum of their Lagrange weights at zero is
+\[
+ C_m(L)=T_m((L+\rho)/(L-\rho))
+       =\cosh(2m\atanh\sqrt{\rho/L}).
+\]
+Indeed in increasing node order the signs of the weights alternate starting positive. The mapped polynomial taking these signs interpolates itself. Applying this to $1-P$ with $m=d$, $L=1$ gives $1\le\delta C_d(1)$. Equality is achieved for the normalized mapped Chebyshev polynomial as residual. This proves the exact signed formula and suffices when $H\ge d/16$, since $\log\cosh x\asymp F(x)$ for $x\ge0$.
+
+Now let $H<d/16$. Then $\rho\le R/2$, $R<1/8$, and $\rho\le z\le1/2$. For $P(p)=\sum_j c_j p^j$, expanding each $(1-p)^{d-k}$ and taking absolute values yields
+\[
+ A=\sum_j |c_j| r^j\le(1+2r)^d(B_d|a|)(z)\le 2e^{14H}.
+\]
+Choose $m=\lceil24H\rceil$ and $L=R$. On $[0,R]$, $|P^{(m+1)}|/(m+1)!\le A/(r-R)^{m+1}$, by retaining the term $\binom j{m+1}R^{j-m-1}(r-R)^{m+1}$ in $r^j$. The interpolation remainder at zero for $1-P$ is at most
+\[
+ \rho R^m\frac{A}{(2R)^{m+1}}\le\frac{\rho}{2R}.
+\]
+This also holds when interpolation is exact. Keeping the first node $\rho$ in the product, we get $1\le\delta C_m(R)+\rho/(2R)$. Taking logs costs at most a constant times
+$F(m\sqrt{\rho/R})+\rho/R\lesssim F(\sqrt{d\rho H})$, as required.
+\end{proof}
+
+We may take $\delta\le1$. For nonnegative tables take $H=1+t$, since $B_d|a|=P_a\le2$. Then $F(\sqrt{t(1+t)})\asymp t$. For signed tables with finite $V\ge V_0$ use $H=1+t+\max(0,\log V)$ and \eqref{eq:control}. These are the upper bounds on performance in part 1 of Theorem~\ref{thm:rate}. The nonnegative result needs no cap. For $\rho>1/8$ the full-degree bound and the unit table already give order $d\log(1/(1-\rho))$ for both negative log errors when $V\ge V_0$.
+
+\subsection{Construction by blocking failures}
+
+Unit weights give $\delta=q_0^d$ with $q_0=1-\rho$. To exploit a large budget, choose $1\le m\le d$, put $h=\lfloor d/m\rfloor$, $b_0=q_0^h$, and use
+\begin{equation}\label{eq:block}
+ 1-P(p)=Q(q^h),\qquad Q(y)=\frac{T_m(2y/b_0-1)}{T_m(2/b_0-1)}
+     =\sum_{j=0}^m c_j y^j .
+\end{equation}
+Here $q^h$ is the chance that an entire block of $h$ trials fails. The product $hm$ fits the degree budget and $Q(1)=1$. The table is
+\[
+ a_k=\sum_{j=0}^m c_j\left(1-\frac{\binom{d-k}{hj}}{\binom d{hj}}\right).
+\]
+Indeed the ratio is the conditional probability of no success in the first $hj$ of $d$ trials given $k$ successes. Thus $\max_k|a_k|\le\sum_j|c_j|$. All roots of $T_m(2y-1)$ lie in $(0,1)$, so its coefficients alternate with absolute sum $T_m(3)<6^m$. Rescaling the variable costs at most $b_0^{-m}$, covered by $T_m(2/b_0-1)\ge (2/b_0-1)^m\ge b_0^{-m}$ by the hyperbolic cosine addition formula. Hence $U(a)\le V_0\,36^m$.
+
+The exact negative log error of \eqref{eq:block} is $\log\cosh(m\theta)$ with
+\[
+ \theta=\acosh(2/b_0-1)=-\log b_0+2\log(1+\sqrt{1-b_0}).
+\]
+Since $d/2\le hm\le d$, we have $m\theta\asymp t+\sqrt{tm}$ for $\rho\le1/8$. To see this, use $-\log b_0\asymp h\rho$ and $1-b_0\asymp\min\{h\rho,1\}$. For $36V_0\le V<\infty$ take $m=\min\{d,\lfloor\log(V/V_0)/\log36\rfloor\}$. This gives the signed rate in part 1, since $t\le d\sqrt{\rho}$. At $V=\infty$ take $m=d$. Below $36V_0$ the unit table suffices down to $V_0$. The construction avoids a coefficient growth estimate for degree elevation. Its constants are conservative for small groups.
+
+\subsection{Budgets below the unit scale}
+
+For $0<s<1$, scaling the unit table by $s$ gives error $1-s+s q_0^d$. Its negative logarithm is at least a constant times $\min\{st,-\log(1-s)\}$. For $t\le1$ or $s\le1/2$ use $-\log(1-x)\ge x$ with $x=s(1-q_0^d)$. Otherwise use $1-s+e^{-t}\le 2\exp[-\min\{t,-\log(1-s)\}]$ when the minimum exceeds $2\log2$, and the previous constant bound when it does not.
+
+In the reverse direction \eqref{eq:ode} and Cauchy--Schwarz give
+\[
+ P_a-\frac{pP_a'}{n+1}\le s,\qquad \rho\le p\le1/2.
+\]
+Thus $(P_a-s)/p^{n+1}$ is nondecreasing. Applying the error bound at both ends yields
+\begin{equation}\label{eq:floor}
+ \delta(a)\ge (1-s)\frac{1-(2\rho)^{n+1}}{1+(2\rho)^{n+1}} .
+\end{equation}
+For $s\ge1/2$ combine this with the upper bound on the exponent at $V_0$. For $s<1/2$, $|P_a(\rho)|\le\sqrt V\le s\sqrt{3/2}$ by \eqref{eq:control}. When $t\le1/2$, comparison at $x=1/(2d)$ gives
+\[
+ |P_a(\rho)|\le \frac{\rho}{x}
+   \left(\frac{1-\rho}{1-x}\right)^{d-1}(B_d|a|)(x)
+   \le 2\sqrt e\,t\sqrt V .
+\]
+The likelihood ratio is largest at the first nonzero index. These two bounds give $-\log\delta\lesssim s\min\{t,1\}$ for small $s$. At $V=0$, each $w_k(\rho)>0$ forces $a_k=0$. This completes the proof of Theorem~\ref{thm:rate}.
+
+\subsection{A purely algebraic nonnegative obstruction}\label{sec:positive}
+
+Here is a second proof with explicit constants, useful for formal verification.
+For $0<\rho\le1/2$,
+\begin{equation}\label{eq:geom}
+ (1-\rho)^{504d}\le\delta_+(\infty)\le(1-\rho)^d.
+\end{equation}
+It suffices to consider $0\le\delta(a)\le1$. When $16d\rho\le1$, the likelihood-ratio comparison above, now with $P_a(x)\le2$, gives $1-\delta(a)\le8d\rho$. This implies the claim since $(1-\rho)^{16d}\le 1/(1+16d\rho)\le1-8d\rho$.
+
+Otherwise set $L=\lceil36d\rho\rceil+2$, $h=2\rho/L$, and write
+\[
+ B_j=(1+jh)^d,\qquad A_j=B_jP_a(jh/(1+jh)),\qquad Q_j=B_j-A_j.
+\]
+Both $A$ and $B$ are polynomials in $j$ with nonnegative coefficients, so every forward difference of each is nonnegative and increasing in the weak sense. Write $C=(1+18\rho)^d$. On $L\le j\le9L$ the corresponding probabilities are at least $\rho$, so $|Q_j|\le C\delta(a)$ and $0\le A_j\le2C$. Also $C\le2^{L-2}$ by $1+18\rho\le(1+1/(2d))^{L-2}$ and $(1+1/(2d))^d\le2$.
+
+For either $f=A,B$, summing eight consecutive differences gives $8\Delta^{m+1} f_j\le\Delta^m f_{j+8}$. Therefore $|\Delta^L Q_j|\le 2C/8^L$ for $0\le j\le L$. Suppose $2^{3L}C\delta(a)<1$. On the edges $m=L$ and $j=L$ of the index square $0\le j,m\le L$ we then have $2^{j+m}|\Delta^m Q_j|<1$, using $|\Delta^m Q_L|\le 2^m C\delta(a)$ on the latter edge. The identity $\Delta^m Q_j=\Delta^m Q_{j+1}-\Delta^{m+1}Q_j$ propagates the strict bound back to $(0,0)$, contradicting $Q_0=1$. Hence $\delta(a)\ge2^{-4L}$. Since $L\le84d\rho$, $k=\lfloor84d/L\rfloor+1$ has $k\rho\ge1$ and $kL\le126d$. Thus $(1-\rho)^k\le1/2$ and \eqref{eq:geom} follows.
+
+\section{When do negative entries start to help?}\label{sec:rare}
+
+The exponent order does not distinguish constant factors when even one success is unusual. We next identify a budget threshold for improving the leading term with signed weights. Use $d\ge2$, $t=d\rho\le1$, $c=(1-1/d)^{d-1}$ and $q_0=1-\rho$.
+
+\subsection{Two inexpensive comparators}
+
+Unit weights give error $q_0^d$ and the best constant scale is $2/(2-q_0^d)$, with error $q_0^d/(2-q_0^d)$, by balancing the two endpoints. If we can also change the one-success weight, put
+\[
+ D_1=1+q_0/t,\qquad H_1=cq_0^d/t,\qquad
+ a_1=\beta D_1,\quad a_2=\cdots=a_d=\beta.
+\]
+Then $P_a=\beta[1+q^{d-1}(p/\rho-1)]$. The bracket equals one at both endpoints and peaks at $1+H_1$ at $p_0=\rho+q_0/d$. Taking $\beta=2/(2+H_1)$ is optimal among \emph{all} choices of the two coefficients. Indeed a competitor with no larger error must weakly increase $P_a$ at both endpoints and weakly decrease it at $p_0$. Its change in the common coefficient is nonnegative by the value at one. Divide the change of the multiplier by $B_{d,1}$ in the interior. The resulting function is the change of the first coefficient plus the common change times a strictly increasing polynomial in $p/q$. The three requirements force both changes to vanish.
+
+\subsection{A sharp leading constant}
+
+Let $W_d=\max_{0<p<1} w_1(p)$, the cost of giving weight one only at the first hit. Here
+\[
+ w_1(p)=
+ \begin{cases}
+ \dfrac d{d+1}p q^{d-2}(d+1-2p),&p\le1/2,\\[1mm]
+ \dfrac{2d^2}{d+1}q^d,&p\ge1/2.
+ \end{cases}
+\]
+The maximum is at the smaller of $1/2$ and the smaller root of
+$d+1-(d^2+3)p+2dp^2=0$, by differentiating the first branch. Denote the maximizing point by $u$. Evaluating the quadratic at $1/d$ and, for $d\ge3$, at $3/(2d)$ gives $1/d\le u\le3/(2d)$. In particular $W_d\ge w_1(1/d)=c(d+2)/(d+1)$, and $du\to1$ implies $W_d\to e^{-1}$.
+
+\begin{theorem}\label{thm:threshold}
+As $t\to0$, uniformly for $d\ge2$ and $V>0$,
+\[
+ 1-\delta_+(V)=t\min\{2/c,\sqrt{V/W_d}\}\,(1+O(t)).
+\]
+The same formula holds for signed weights if $V\le V_c(d)=4W_d/c^2$. For each fixed $d\ge3$ and finite $V>V_c(d)$ the signed leading coefficient exists and is strictly greater than $2/c$. The threshold tends to $4e$.
+\end{theorem}
+\begin{proof}
+Take the two-parameter table above with
+\[
+ \beta=\min\{2/(2+H_1),\sqrt{V/(W_dD_1^2+4)}\}.
+\]
+The moment bound follows by isolating the first term in \eqref{eq:w} and using $V_0<4$ for the rest. We have $\beta\le P_a\le2-\beta$, and expanding $\beta$ gives the claimed lower bound on $1-\delta_+$. For nonnegative entries, $P_a(\rho)\le L P_a(1/d)$ where $L=tq_0^{d-1}/c$ by likelihood ratios. Thus $1-\delta(a)\le2L/(1+L)$.
+
+For either class $|a_1|\le\sqrt{V/W_d}$. For $k\ge2$,
+$B_{d,k}(\rho)/B_{d,k}(u)\le8t^2$, using $(1-u)^d\ge1/8$ (for $d=2$ use $u=1/2$ and for $d\ge3$ use $(1-3/(2d))^d\ge1/8$). By \eqref{eq:control} the contribution of these indices at $\rho$ is at most $8t^2\sqrt V$ in absolute value. This proves the first two assertions since $1/e\le W_d\le V_0$.
+
+For clarity, define $A$ as the maximum of $a_1$ subject to $0\le P_a\le2$ and $M_a\le V$ on the full unit interval, with signed entries. This set is compact by the moment bound at $1/2$. Fix $d\ge3$ and $V>V_c(d)$, so $A\ge2/c$. Then
+\[
+ \lim_{\rho\downarrow0}(1-\delta_\pm(V))/t=A.
+\]
+For the upper limit, along any convergent subsequence of optimal tables the limit meets the full constraints by continuity, and $P_a(\rho)=t a_1+O_{d,V}(t^2)$ uniformly by compactness. For the lower limit, mix a maximizer with any fixed positive fraction $\epsilon<1$ of the unit table. The moment constraint holds by convexity. The resulting multiplier is strictly below two everywhere and strictly positive away from zero. It has positive derivative at zero, so for sufficiently small $\rho$ the error is attained there at the left endpoint $\rho$. Let $\epsilon$ decrease to zero.
+
+To show strict gain, start with $a_1=2/c$ and all other entries zero. Perturb the first three entries by $\eta(1/4,-1,1)$ for sufficiently small $\eta>0$. The moment constraint has slack at $\eta=0$. For $y=(d-1)p/q$ the multiplier becomes
+\[
+ P_a=B_{d,1}\left[\frac2c+\eta\left(\frac14-\frac y2+
+                \frac{d-2}{6(d-1)}y^2\right)\right].
+\]
+The quadratic is bounded below by $-1/2$ and strictly negative at $y=1$, the unique maximum of the original multiplier. By continuity and compactness the perturbed multiplier stays in $[0,2]$ for small $\eta$. Thus $A>2/c$. Finally $c\to e^{-1}$ gives the limit of $V_c$.
+\end{proof}
+
+For $d=2$ the auxiliary constraint at one forces $a_2\ge0$, so the same strict improvement is impossible. For $d=1$ and $\rho\le1/2$ direct evaluation gives $1-\delta=\rho\min\{2/(1+\rho),\sqrt{2V}\}$ in both classes. The strict-gain statement is about the leading term at fixed degree. At a fixed nonzero $\rho$, signs can already be useful below this asymptotic threshold.
+
+\section{What if the objective is estimation error?}\label{sec:risk}
+
+Return to $d\ge1$ and arbitrary $t=d\rho$. Define $\risk(a)$ as the supremum of $\E(G_a-g)^2$ over the same laws as in $U(a)$. The extremes of the estimation problem admit sharp leading terms.
+
+\begin{theorem}\label{thm:mse}
+For $0<\rho\le1/8$, the infimum of $\risk$ and the risk of the unit table both equal $1-t+O(t^2)$ as $t\to0$ and are both asymptotic to $q_0/t$ as $t\to\infty$. The infimum can range over either sign class, without a noise cap.
+\end{theorem}
+\begin{proof}
+At $p=\rho$ choose the endpoint with $g=1$. On $K=k$ with $1\le k<n$ even optimizing $a_k$ for this single question gives conditional MSE at least $(1-2\rho)/(n-k+1-2\rho)$, by minimizing $\E[(a_kT-1)^2\mid K=k]$ using \eqref{eq:ode}'s conditional moment and $\E[T\mid K=k]=(n-k)/(nq_0)$. At $k=n$ the risk is one directly. Accounting for $K=0$ yields the lower bound $1-d(1-q_0^n)/(n-2\rho)=1-t+O(t^2)$. For the other limit, write $P=P_a(\rho)$. At $g=0$ Cauchy--Schwarz gives $Z_a(\rho)\ge q_0P^2/t$. At $g=1$ the squared bias is $(1-P)^2$. Their maximum is at least $q_0/(\sqrt{t}+\sqrt{q_0})^2$.
+
+For unit weights and $J\sim\operatorname{Bin}(d,p)$,
+\[
+ Z=q\E[1/J\,;\,J>0]\le\frac{q}{np}\left(1+\frac{3}{(n+1)p}\right).
+\]
+Indeed $1/j\le1/(j+1)+3/((j+1)(j+2))$ for $j\ge1$, and multiplying either term by the binomial mass shifts the count by one or two. Also $Z\le3/4$ for $d\ge2$ since $\Pr(J=1)\le c\le1/2$, and $Z=pq$ for $d=1$.
+
+At $D=b$ and $p\le1/2$, the unit risk equals
+\[
+ \frac1n+\left(1-\frac1n\right)(1-2p)q^{d-1}.
+\]
+This follows by using $T$ except on $K=0$. It decreases with $p$ and at $\rho$ it is $1-t+O(t^2)$ for small $t$, and $1/n+o(1/t)$ for large $t$. For $p\ge1/2$, failure scores equal $-1$. Conditioning on $K$ gives risk
+\[
+ \frac{q}{np}+(1-q^2/p^2)
+   \left(\E[(1-K/n)^2/K\,;\,K>0]-q^n\right).
+\]
+Here the first term is the variance of $(1-K/n)/p$, and the subtraction corrects its prediction at zero. The expectation is at most $q$, giving a bound of $5/8$ by maximizing $(x+1-x^2)/2$ over $x=q/p$. It is also at most $Z\le 2q/(np)$ by $1/j\le2/(j+1)$. Thus this branch costs at most $3/n$. Since $\rho\le1/8$, both large-$t$ endpoint bounds are below $q_0/t$ asymptotically. Theorem~\ref{thm:cost} now proves the result.
+\end{proof}
+
+\section{Finite certificates and exact group sizes}\label{sec:finite}
+
+An order result is too coarse to choose among seven or eight attempts. This section gives a way to certify a table without trusting a numerical solver. We use the classical idea of a signed witness for coefficient-constrained approximation \citep{pinkus,yang} and add a diagonal quadratic penalty for observed update cost.
+
+\subsection{Certificates in both directions}
+
+Take points $p_i\in[\rho,1]$ and signed masses $\lambda_i$ with $\sum_i|\lambda_i|\le1$. Take points $r_j$ in the same interval and nonnegative masses $\mu_j$. Put
+\[
+ b_k'=\sum_i\lambda_i B_{d,k}(p_i),\qquad
+ w_k'=\sum_j\mu_j w_k(r_j).
+\]
+Use $b_k^*=b_k'$ for signed tables and $b_k^*=\max(0,b_k')$ for nonnegative ones. The optimal error is bounded below by
+\begin{equation}\label{eq:dual}
+ \sum_i\lambda_i-V\sum_j\mu_j-\sum_{k=1}^d\frac{(b_k^*)^2}{4w_k'}.
+\end{equation}
+A zero denominator requires a zero numerator and then contributes zero. Without a cap set every $\mu_j=0$ and require $b_k'=0$ for signed tables or $b_k'\le0$ for nonnegative tables. Indeed, lower bound $\delta(a)$ by $\sum_i\lambda_i(1-P_a(p_i))$, add the nonpositive quantity $\sum_j\mu_j(M_a(r_j)-V)$ and minimize each quadratic separately. For signed tables and $w_k'>0$ one can retain the gap $w_k'(a_k-b_k'/(2w_k'))^2$. Forcing $a_k b_k'\le0$ thus adds at least $(b_k')^2/(4w_k')$ to the lower bound. This can certify the sign of every optimizer, even with a small gap between the upper and lower certificates.
+
+In fact \eqref{eq:dual} is exact upon maximizing over finite witnesses for any $V>0$. To see this, minimize $z$ over $(a,z)$ with constraints $\pm(1-P_a(p))-z\le0$, $M_a(p)-V\le0$ and, if needed, $-a_k\le0$. A small strictly positive table and large $z$ make every constraint strict. At an optimum, the negative objective gradient belongs to the cone generated by the active gradients. Indeed the direction to the strictly feasible point has uniformly negative inner products with those gradients by convexity and compactness. This makes the cone closed, by taking the cone over their compact convex hull bounded away from zero. If membership failed, separation would give a descent direction nonincreasing on the active gradients. Add a sufficiently small multiple of the strict direction. Continuity gives strict decrease near the active indices, with uniform slack elsewhere, contradicting optimality. A conic combination needs at most $d+1$ generators by removing linear dependences. The $z$ coordinate normalizes the bias multipliers to total mass one. The remaining coordinates give stationarity, including the normal to the nonnegative orthant if present. Thus the minimizing quadratics attain equality at the table. This proof also works without cost constraints.
+
+To certify an upper bound we substitute a rational table. On either side of $1/2$ the $w_k$ are polynomials, with removable factors cancelled. For example, for $p\le1/2$ they equal $(2 B_{d,k}+d B_{d-1,k})/n$. For $p\ge1/2$ multiply the variance and MSE constraints by $p^2$ when needed. On any subinterval of either half each polynomial lies between its smallest and largest Bernstein coefficients in the local coordinate. Repeated subdivision with rational arithmetic proves the required inequalities or reports failure. Passing on a grid would not establish feasibility between grid points.
+
+For rational inputs these tests give a terminating, though potentially slow, procedure for any prescribed positive gap. Enumerate finite rational witnesses and rational tables in parallel, subdividing both halves as needed. Mix an optimal table with a strictly feasible one, round it sufficiently accurately and relax its error by an arbitrarily small positive amount. Strict polynomial slacks eventually pass subdivision because the local Bernstein coefficients converge uniformly to the values at the left endpoints as the mesh shrinks. This follows by expanding each fixed polynomial in the local coordinate, whose nonconstant power coefficients are uniformly of order at most the mesh. On the dual side with a finite positive cap, add an arbitrarily small moment mass at an interior point to make all $w_k'$ positive. The lower bound falls by at most the added mass times $V$. Approximate all masses and points by rationals, normalizing the bias masses if needed. Without a cap, after rounding, correct $b'$ to zero for signed tables, or to a nearby nonpositive rational vector for nonnegative tables. Use signed masses at $d$ fixed distinct positive rational points in the interval. Their matrix is invertible by the basis argument of Proposition~\ref{prop:mean}, so the correction tends to zero. Rescale if necessary to keep total absolute mass at most one. This argument concerns the bias and second-moment problem.
+
+For matched MSE use \eqref{eq:dual}'s argument with the quadratic $M_a+1-2P_a$ at $\rho\le1/2$ and with $Z_a$ at another point. This second constraint is also necessary for a variance cap since $g=0$ there. For variance alone the $Z_a$ witness suffices in our example. For joint MSE and second-moment caps the second witness uses $M_a$ in place of $Z_a$. The upper checks include both endpoints in Theorem~\ref{thm:cost} over the full interval. Different suprema need not occur at the same law.
+
+\subsection{Eight attempts}
+
+The rational checks in Table~\ref{tab:caps} use $n=8$ and $\rho=0.1$. For the unit table we obtain a worst second moment of $71/64$ and a worst MSE of $0.4970087$. We enclose the worst variance in
+\[
+ [0.4485773134038381929,\ 0.4485773134038381930].
+\] The first two lower witnesses are at $p=1/2$ and $p=0.1$ respectively with $D=b$. For the variance lower witness use $p=0.1677916298469643$ and $D=0$. For matched variance, the feasible table has worst variance at most the lower endpoint and the dual certificate uses the upper endpoint.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lrl}
+\toprule
+Constraint on the design & Optimal error & Negative entries\\
+\midrule
+Unit weights & 0.47829690 & none\\
+Best common scale & 0.31431683 & none\\
+Optimize $a_1$ alone & 0.14569239 & none\\
+Optimize $a_1$ and a common remaining weight & 0.11931847 & none\\
+\midrule
+Match unit second moment & 0.35401581 & none\\
+Match unit MSE & 0.45194151 & none\\
+Match unit MSE and second moment & 0.46223580 & none\\
+Match unit variance & 0.47741756 & none\\
+Match all three unit risks & 0.47746852 & none\\
+\midrule
+$U\le 2$ & 0.13284812 & none\\
+$U\le 2.9$ & 0.05129958 & $5$\\
+$U\le 3$ & 0.04852051 & $2,5$\\
+$U\le 4$ & 0.03586444 & $2$\\
+$U\le 8$ & 0.02418933 & $2,4$\\
+Nonnegative, unrestricted cost & 0.05083269 & none\\
+Signed, unrestricted cost & 0.02041962 & $2,4$\\
+\bottomrule
+\end{tabular}
+\caption{Worst multiplier error for eight attempts at $\rho=0.1$, rounded. The cost rows allow either sign. Negative indices are forced for every optimizer. The matched caps compare separate global suprema.}\label{tab:caps}
+\end{table}
+
+In particular, negative entries can disappear and then return at other counts as the budget increases. The unrestricted signed row is the unique Chebyshev solution by alternation, with cost between $12.24702801247$ and $12.24702801248$. The nonnegative optimum lies in $(0.0508326898970,0.0508326898971]$. For a target error of $0.05$, a signed table is feasible at $V=2.9446458453628$ and impossible at $V=2.9446458453626$. This last bound follows by solving the affine inequality \eqref{eq:dual} for $V$ with a fixed witness. The certificate files store exact rational entries. Rounding a nearly tight table can break a constraint.
+
+For the opening example, $P_a-1=q^6(7.23p-1)$. Its negative extremum is at $p=0.1$, and the only positive interior maximum occurs at $q=6\cdot623/(7\cdot723)$. Their comparison gives $\delta=0.147209157$. For $S=R-p$, $G_a=a_K(1-K/n)$ on a mixed group. At $p=0.1$, exact enumeration gives the MSEs $0.355623768$ and $0.572775941440125$. For an average over $B$ independent groups the squared bias stays fixed and the variance divides by $B$. At this law, the first group counts at which the $1.89$ rule, the near-optimal nonnegative table and the unrestricted signed design beat the unit table in MSE are $B=3,6,16$, respectively. Each comparison uses $8B$ responses per design. At $p=0.01$, outside the design interval, even the last table misses the target multiplier by about $0.79636$.
+
+\subsection{The minimum number of attempts}
+
+\begin{theorem}\label{thm:size}
+At $\rho=1/10$ and tolerance $1/20$, the minimum group sizes are 30 for unit weights, 24 for the best constant, nine for nonnegative weights and seven for signed weights. Under the additional constraint $U\le2$, the last two minima are both ten.
+\end{theorem}
+\begin{proof}
+For the full nonnegative and signed classes, feasibility is monotone in group size. On $n+1$ attempts average the $n$-attempt estimate over all ways to delete one attempt. Counting whether a success or failure was deleted gives the new table
+\[
+ a'_k=\frac{k a_{k-1}+(n-k)a_k}{n},\qquad 1\le k\le n.
+\]
+Equivalently this is Bernstein degree elevation, with $a_n$ immaterial. Exchangeability and Jensen preserve the multiplier and do not increase any of the three costs. Nonnegativity is preserved.
+
+The first two minima follow by comparing $q_0^d$ and $q_0^d/(2-q_0^d)$ with $1/20$. For signed weights compare $T_5(11/9)<20<T_6(11/9)$. The nonnegative lower certificate at eight excludes all smaller sizes. At nine, use the first table below. At ten, the second table also satisfies $U\le2$.
+\[
+\begin{array}{c|rrrrrrrrr}
+ n &100a_1&100a_2&100a_3&100a_4&100a_5&100a_6&100a_7&100a_8&100a_9\\
+\hline
+9&245&0&49&253&0&106&117&97&\text{--}\\
+10&204&82&27&106&218&0&104&120&96
+\end{array}
+\]
+The verified errors are at most $0.03624$ and $0.04724$. The check substitutes $p=(l+r x)/(1+x)$ for each adjacent pair $l,r$ of hundredths from $0.10$ to $1.00$. After clearing the positive denominator each slack polynomial has nonnegative coefficients in $x\ge0$. Continuity includes the endpoints.
+
+Finally for any signed table with $n=9$ and $U\le2$, Cauchy--Schwarz gives
+\[
+ P_a(1/10)^2\le2\sum_{k=1}^8 \frac{B_{8,k}(1/10)^2}{w_k(1/6)}
+ =\frac{14899759557893966277603}{17063293457031250000000}
+ <(19/20)^2 .
+\]
+This uses the moment at a different success probability from the one where accuracy is required. Both constraints must hold for the same table.
+\end{proof}
+
+The counts in Theorem~\ref{thm:size} are single-question accuracy requirements on an expected multiplier. They do not measure time to train or the number of attempts needed for a correct answer.
+
+\section{Does less bias help training?}\label{sec:training}
+
+We ran projected stochastic gradient ascent on two small tasks with a binary rank verifier. Each response is a sampled action. This makes the gradient and conditional covariance exactly summable at any model state. Only sampled rewards and likelihood scores feed into the update. The verifier can check all actions for evaluation, including development-set selection. The experiment exposes conflicts between questions and between evaluation criteria.
+
+\paragraph{Tasks.}
+In A, 28 of every 32 prompts ask for the larger of two values and four ask for the smaller. One value is uniform on $[0,.03]$, the other on $[.97,1]$, with display order randomized. The model assigns logit $wx$ to value $x$ and cannot see the instruction. Projection to $|w|\le\log 9$ guarantees $p\ge.1$. In B, eight values are drawn independently and uniformly on $[0,.95]$. On 24 prompts either of the two largest is accepted and on eight either of the two smallest. The logit is $(w+ut')x$, with $t'=.25$ for largest and $-.25$ for smallest. Here $|w|,|u|\le8$ and the probability can fall below $.1$. Both policies are softmax models with score norm at most one. Initialization is $w=2.1$, $u=0$. Task A starts near a disagreement about the direction of improvement.
+
+\paragraph{Comparators.}
+MaxRL uses \eqref{eq:update} with unit weights. Scale uses the best common scale and divides the learning rates by that scale. One changes only $a_1$ to $1.89$. Joint optimizes $a_1$ and a common remaining weight as in Section~\ref{sec:rare}. Positive and Signed use the uncapped minimax tables at $n=8$, $\rho=.1$. V2 and V4 target $U\le2,4$ with signs allowed. These four rows use floating-point versions of the designs.
+
+We implement the history-based SERA allocation of \citet{sera} with uniform first epoch, discounted counts, zero or 2--32 responses per question and centered unit updates, dividing the sum by 32 including dropped prompts. CV05, CV10 and CV15 use fixed RL2ML estimators \citep{rl2ml} with $\gamma=.5,1,1.5$ respectively. They multiply the successful mean by $\alpha_k$ with $\alpha_8=1$ and $\alpha_k/\alpha_{k+1}=(k+\gamma)/(k+1)$ for $k\ge1$. They subtract the full group mean even on zero successes, where the first term is zero. Direct10 omits this subtraction at $\gamma=1$. We test gradient rules and allocation on the same policies, without outer controllers or sequence-level optimization.
+
+\paragraph{Protocol.}
+Each task uses fixed separate sets of 256 training, 256 development and 1,024 test prompts. Each run has 96 steps over 12 epochs with 32 candidate prompts and exactly 256 checked actions per step. All fixed allocations use eight per prompt. Each method and task uses a common grid of 13 nominal learning rates $2^{-8},\ldots,2^4$ in powers of two, with inverse rescaling for Scale and 16 development rollout seeds. We refined a coarser grid during development before test evaluation. We make separate selections by final development mean $\log p$ and mean $p$ (pass@1), breaking ties by smaller rate. Each selection is retrained with 64 new rollout seeds. Pairing uses common uniforms, which SERA can assign to different questions. Each method uses $(13\cdot16+2\cdot64)\cdot24576=8{,}257{,}536$ samples per task in the matched runs. Development pilots, allocations and follow-up costs are detailed in the accompanying protocol. Uncertainty summaries cover rollout randomness on these data.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lrrrrrr}
+\toprule
+&\multicolumn{3}{c}{Selected for mean $\log p$}&\multicolumn{3}{c}{Selected for pass@1}\\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+& A log & B log & B pass@1 & B pass@1 & B hard & B pass@8\\
+\midrule
+MaxRL & $-.37793$ & $-1.11775$ & $.45073$ & $.63194$ & $.02006$ & $.78596$ \\
+Scale & $-.37793$ & $-1.11775$ & $.45073$ & $.63194$ & $.02006$ & $.78596$ \\
+One & $-.37784$ & $-.75798$ & $.50063$ & $.50384$ & $.24428$ & $.97131$ \\
+Joint & $-.37738$ & $-.75967$ & $.49574$ & $.49498$ & $.26730$ & $.97675$ \\
+V2 & $-.37783$ & $-.75860$ & $.49820$ & $.49820$ & $.25971$ & $.97529$ \\
+Positive & $-.37751$ & $-.75620$ & $.51013$ & $.51271$ & $.22493$ & $.95983$ \\
+V4 & $-.37775$ & $-.75684$ & $.51128$ & $.51351$ & $.22317$ & $.95453$ \\
+Signed & $-.37772$ & $-.76033$ & $.51121$ & $.51121$ & $.22857$ & $.96481$ \\
+SERA & $-.37746$ & $-.75561$ & $.50901$ & $.50829$ & $.23561$ & $.96901$ \\
+CV05 & $-.37803$ & $-1.13303$ & $.44067$ & $.63303$ & $.01936$ & $.78479$ \\
+CV10 & $-.37790$ & $-1.00180$ & $.58905$ & $.62207$ & $.03550$ & $.80144$ \\
+CV15 & $-.37735$ & $-.76041$ & $.49409$ & $.49409$ & $.26949$ & $.97746$ \\
+Direct10 & $-.37790$ & $-.96088$ & $.57988$ & $.62546$ & $.02910$ & $.79578$ \\
+\bottomrule
+\end{tabular}
+\caption{Test means over 64 paired seeds. Log denotes mean $\log p$, hard denotes pass@1 on smallest-value prompts, and pass@8 averages $1-(1-p)^8$. All probabilities are computed at the final model.}\label{tab:train}
+\end{table}
+
+\paragraph{Results.}
+On the first batch of A, the exact scalar log gradient is $-.009800$. MaxRL has mean $+.035858$ and Positive has mean $-.011536$. The latter fixes the direction while increasing the MSE of the batch update from $.003006$ to $.004719$. Joint gives $-.015470$ and MSE $.002530$. Endpoints in A are close across methods (Table~\ref{tab:train}).
+
+On B, Positive improves log performance over MaxRL but trails SERA by $.000596$ (paired standard error $.000111$, 15 wins in 64 seeds). One is also close. Under separate pass@1 tuning, Positive loses to MaxRL on all 64 seeds while improving the hard subset. The initial B test set already has $6.45\%$ of questions below the design floor. Under log tuning the average fractions of training prompts below the floor are $17.70\%$ for MaxRL and $4.20\%$ for Positive. These trajectories are outside the uniform theorem's assumptions.
+
+\paragraph{Exploratory follow-up.}
+Several learning rates hit the grid boundary. On fresh B data we compared parameter box radii 8 and 32. At fixed rate 2, Positive minus MaxRL in pass@1 is $-.09238$ and $-.07297$, respectively. At fixed rate 16, added after seeing the first comparison, the difference flips from $-.09851$ to $+.08907$ (paired standard errors $.00424$ and $.00201$). At the larger radius V2 and CV15 also reach $.79469$ and $.79450$, versus $.79328$ for Positive. Positive still loses at seed 2020 with hard pass@1 of only $.00027$. Our primary and follow-up comparisons count 511,180,800 sampled actions excluding pilots. They provide neither a ranking that is stable across settings nor evidence of improved language-model reasoning.
+
+\section{How much does centering matter?}\label{sec:extensions}
+
+\subsection{General linear rules}
+
+Allow the coefficients in Proposition~\ref{prop:mean} to have arbitrary sum. After the same averaging, a rule has coefficients $c_k^+,c_k^-$ per successful and failed response, including the relevant ones on constant groups. Shifting the failure index by one gives
+\[
+ \E G=g B_n b,\qquad b_0=0,\qquad b_j=j(c_j^+-c_{j-1}^-).
+\]
+This is the fixed-size polynomial family of \citet{zhang}. In this paragraph nonnegativity means $b_j\ge0$. It follows, for example, from $c_k^+\ge0$ and $c_k^-\le0$.
+
+All conclusions of Theorem~\ref{thm:rate} hold in this larger class with degree $n$ in place of $d$, $t=n\rho$ and reference budget one. For achievability simply use $b_K$ times the successful average when $K>0$, zero otherwise. The second moment is at most $\max_j b_j^2$. For necessity, independent symmetric sign scores give
+\[
+ \sum_{k=0}^n B_{n,k}\big[k(c_k^+)^2+(n-k)(c_k^-)^2\big]\le V .
+\]
+Thus for $p\le1/2$, Cauchy--Schwarz on the two sums gives
+\[
+ (B_n|b|)(p)\le\sqrt{npV}+(p/q)\sqrt{nqV}\le2\sqrt{npV}.
+\]
+In Lemma~\ref{lem:local} we have $nz\le6H$, so the bound there holds since $\sqrt{6H}\exp(H/2)\le\exp(2H)$. For nonnegative coefficients use $B_n|b|=P$ directly. For $V<1$ we have $|P(\rho)|\le\sqrt V$ at the law with $g=1$. This replaces \eqref{eq:floor}. The likelihood ratio comparison at $1/(2n)$ uses $(B_n|b|)(1/(2n))\le\sqrt{2V}$. This proves the assertion.
+
+\subsection{An exact difference in rare-event risk}
+
+For $n\rho\le1/8$ set $Q=q_0^n$ and $a=\rho q_0/(1-2\rho+n\rho^2)$. The minimum worst MSE among general linear rules, even with $V=1$, equals
+\[
+ \mathcal R_U=Q\,\frac{1-2\rho}{1-2\rho+n\rho^2}.
+\]
+Use the successful mean on $K>0$ and $-a\sum_i S_i$ otherwise. The rule has $b_j\ge0$, and $na\le1/7$ since $\rho\le1/16$. For the lower bound take $p=\rho$, $g=1$ and sign scores. Conditional on zero successes the sum of scores has mean $-n\rho/q_0$ and second moment $n+n(n-1)\rho^2/q_0^2$. The least squares coefficient for predicting one is $-a$. This gives the displayed lower bound after multiplying by $Q$, since every averaged linear rule uses a multiple of that sum.
+
+For the upper bound sign scores again suffice and conditional risks are affine in $g^2$. The successful contribution is bounded by $(1-g^2)\E[1/K\,;\,K>0]\le3(1-g^2)/4$. The zero-count contribution is at most $q^n(g^2+(na)^2)$ since the conditional mean of the estimate has the sign of $g$. For $g=0$ or $p\ge1/2$ the total is at most $3/4+1/49$, below $\mathcal R_U\ge98/113$. For $p\le1/2$ and $g=1$ the total is
+\[
+ q^n\big[1-2na\,y+na^2(1+(n-1)y^2)\big],\qquad y=p/q.
+\]
+The bracket is nonnegative and decreasing for $y\in[0,1]$ since $(n-1)ay<1$. This proves optimality.
+
+In contrast the centered lower bound in Theorem~\ref{thm:mse} equals
+$Q+(1-Q)(1-2\rho)/(n-2\rho)>Q$. The direct successful mean with zero at $K=0$ already attains worst risk $Q$ here. Thus centering has a strict cost for single-group worst MSE even compared with this simple alternative. It can still have other benefits, including invariance to a common shift of the scores.
+
+\subsection{A related polynomial constraint}
+
+Consider the polynomial problem of \citet[Section 3]{barre}. For $C\ge1$, minimize $\|Q\|_{[0,1-\rho]}$ over degree at most $d$ with $Q(1)=1$ and monomial coefficient $\ell_1$ norm at most $C$. With $t=d\rho$ and $\rho\le1/8$, the negative log of this minimum has order
+\[
+ F\left(\min\{d\sqrt\rho,\sqrt{t(1+t+\log C)}\}\right).
+\]
+Indeed $P(p)=1-Q(1-p)$ has a table bounded by $C$ from the binomial ratio formula after \eqref{eq:block} with $h=1$. Apply Theorem~\ref{thm:rate} at $V=V_0 C^2$. Conversely use $q^d$ for $C<6$, or \eqref{eq:block} with $m=\min\{d,\lfloor\log C/\log6\rfloor\}$, since the residual itself has coefficient norm at most $6^m$. This conclusion concerns the polynomial subproblem alone.
+
+\section{Limits and reproducibility}
+
+A fixed table offers a transparent way to price a reduction in multiplier error. The price depends on which feature of the update one wants to preserve. A learner with a tight variance or MSE budget may have little room to improve the mean, even when the second moment alone appears affordable. For estimation at very small success probabilities the unit table is already first-order optimal. Appendix~\ref{app:second} shows how to improve its second-order risk with a modest adjustment at two successes.
+
+The assumptions exclude correlated completions, learned score-dependent coefficients, clipping and normalization by a random number of retained prompts. A shared parameter, changes of state across iterations and a different target metric all limit what a multiplier guarantee can predict. The bounded scalar score assumption requires a choice of units. Rescaling the score by a constant rescales the moment budget quadratically. We make no uniform assertion about unbounded scores.
+
+The accompanying materials give rational certificates, an explicit table constructor and all matched training records. Lean verifies the centered mean, and the exact worst second moment of the actual update at fixed $p$, using conditional expectation operators specified on affine and quadratic tests. The latter proof constructs a common pair of sign laws attaining the bound. Lean also verifies the nonnegative geometric bounds before taking infima, the logistic reversal and the expanded arithmetic obstruction at nine attempts. The measure-theoretic interpretation, analytic signed-rate proof, minimax MSE arguments, full minimum-size comparison, numerical certificate verifier and training code are outside that formalization. AI assistants were used throughout the derivations, implementation, literature checks and writing. Internal cross-checks and mechanized results have distinct scopes. The work has not undergone external peer review.
+
+\appendix
+\section{A second-order adjustment for centered risk}\label{app:second}
+
+Let $d\ge2$ and $V\ge V_0$. For either sign class, as $d\rho\to0$, the optimal worst centered MSE is
+\[
+ L(\rho)-\frac{d-1}{2(d+1)}\rho^2+O(d\rho^3),\qquad
+ L(p)=\frac1n+\frac d n(1-2p)(1-p)^{d-1}.
+\]
+Here $L$ is the unit risk on the low-probability branch with $g=1$. The constants are uniform in $d$ and $V$. Use
+\[
+ a_1=1,\quad a_2=1+1/d,\quad
+ a_k=1-\eta\quad(k\ge3),\qquad \eta=\min\{1/2,3/d\}.
+\]
+\paragraph{Budget.}
+
+On $p\le1/2$ use \eqref{eq:ode}, extending the definition to $w_0=V_0 B_{d,0}-(p/n)B_{d,0}'$, so $\sum_{j=0}^d w_j=V_0$. It suffices to show
+\[
+w_0+(2\eta-\eta^2)w_3\ge(2/d+1/d^2)w_2
+\]
+where $w_3=0$ at $d=2$. Write $x=p/q\in[0,1]$ and multiply by $n(1+x)/q^{d-1}$. The resulting polynomial is
+\[
+\begin{aligned}F_d={}&d+2+dx-\frac{(2d+1)(d-1)}{2d}x^2[d+(d-2)x]
+\\&+(2\eta-\eta^2)\binom d3 x^3[d-1+(d-3)x].\end{aligned}
+\]
+For $d=2,3,4,5$ its Bernstein coefficients at the respective degrees $2,3,4,4$ are
+\[
+\begin{array}{ll}(4,5,7/2),&(5,6,14/3,1/6),\\
+(6,7,23/4,45/16,7/4),&(7,33/4,35/6,79/20,109/5).\end{array}
+\]
+For $d\ge6$, $2\eta-\eta^2\ge9/(2d)$. The cubic coefficient is at least
+\[
+(d-1)(d-2)\left[\frac34(d-1)-1-\frac1{2d}\right]\ge\frac{20}{81}d^3.
+\]
+The quadratic term is bounded below by $-d^2x^2$. Thus $F_d\ge d+2-(dx)^2+(dx)^3/5\ge d+2-100/27>0$. For $p\ge1/2$, couple the maximizing signs by keeping independent symmetric signs fixed, always accepting the positive signs and marking each negative sign successful independently with probability $2p-1$ using fixed uniforms. The number $M$ of positive signs is fixed and $K$ increases with $p$. The update is $2M a_K(1/K-1/n)$ for $K>0$ and zero if $M=0$. The multiplier $a_k(1/k-1/n)$ decreases with $k$, including the step from 1 to 2. Consequently the second moment on this half is bounded by its value at $1/2$.
+
+\paragraph{Local expansion.}
+
+At the positive endpoint score law with $dp\le1/4$, the loss, by completing squares, is $R_*(p)+\sum_{k=1}^d w_k(a_k-\alpha_k(p))^2$. Here $\alpha_k=nq/(n-k+1-2p)$ is the conditional least squares solution, and $R_*$ is its risk including both constant groups. Both the unit and corrected rules have $k=1$ contribution $O(dp^3)$ because $w_1=O(dp)$ and $1-\alpha_1=O(p)$. For $k\ge3$, $(n-k)|a_k-\alpha_k|/n=O(k/n)$ for either rule, by the explicit formula and $\eta\le3/d$. Since $w_k\le4B_{n,k}(1-k/n)^2$, these terms total $O(dp^3)$ by $k^2\le(3/2)k(k-1)(k-2)$ for $k\ge3$ and the third binomial factorial moment. At $k=2$,
+\[
+w_2=\frac{d(d-1)}{2(d+1)}p^2q^{d-3}(d-2p),\qquad
+\alpha_2-1=\frac{1-(d-1)p}{d-2p}=\frac1d+O(p).
+\]
+The corrected contribution is $O(d^2p^4)=O(dp^3)$, whereas the unit contribution is $(d-1)p^2/(2(d+1))+O(dp^3)$. Hence $R_*(\rho)$ provides the required lower bound. For $p\in[\rho,4\rho]$ on the same branch the corrected risk is at most the asserted upper bound, since $L(p)-(d-1)p^2/(2(d+1))$ decreases and the error term is uniformly $O(d\rho^3)$.
+
+\paragraph{Excluding larger risks elsewhere.}
+
+Use $d\rho\le1/100$ here. Independent signs give risk at most $3/4+(2/d+1/d^2)q B_{d,2}/2\le17/18$. For $d=2$ use $q p^2\le4/27$. For $d\ge3$, the maximum of $B_{d,2}$ is at $p=2/d$ and is below $1/2$ since the ratios of the neighboring masses to it there are $(d-2)/(d-1)$ and $2/3$.
+
+For the positive endpoint law at $p\ge1/2$, put $u=q/p$. The unit risk is at most $u/n+(1-u^2)/2$. Reducing a weight from 1 to $a\in[1/2,1]$ increases the pointwise loss by at most $u^2(1-a)/(1+a)\le u^2/3$, by maximizing $(aX-u)^2-(X-u)^2$ in $X$. At $k=2$ the unit update is nonnegative, so the increase is at most
+\[
+(2/d+1/d^2)w_2(p)
+\le\frac{(2d+1)(d-1)^2}{d(d+1)2^d}\le3/10.
+\]
+Indeed $w_2=d(d-1)^2 q^{d-1}(p+1/2)/(2(d+1))$ decreases on this half, and the bound follows directly for $2\le d\le5$ and by $(2d+1)/2^d$ thereafter. Thus the risk is at most $4/5+u/3-u^2/6\le29/30$.
+
+For $p\le1/2$, $g=1$, the improvement over squared error 1 equals
+\[
+\sum_{k=1}^d B_{d,k}(p)\,a_k(2-a_k R_k),\qquad R_k=(n-k+1-2p)/(nq).
+\]
+When $p\le1/4$, the factor $a_k(2-a_kR_k)$ is at least $2/3$. This follows for $a_k\in[1/2,1]$ by $R_k\le4/3$ and concavity. For $k=2$ use $a_2R_2=(d-2p)/(dq)\le4/3$. If also $p\ge4\rho$, the improvement is at least $(2/3)(1-e^{-4d\rho})\ge(4/3)d\rho$. For $1/4\le p\le1/2$ the same factor is at least $k/(2n)$, since $2-R_k=(d+k-2dp)/(nq)$ and $a_2(2-a_2R_2)\ge2/d$. The improvement is then at least $dp/(2n)\ge1/12$. All these risks are below $L(\rho)-(d-1)\rho^2/(2(d+1))$ because $L(\rho)\ge1-d\rho$. This completes the uniform expansion.
+
+\clearpage
+\begin{thebibliography}{99}
+\bibitem[Barr\'e et~al.(2020)]{barre}
+Mathieu Barr\'e, Adrien Taylor, and Alexandre d'Aspremont.
+\href{https://arxiv.org/abs/2010.15482}{Convergence of constrained Anderson acceleration}.
+arXiv:2010.15482, 2020.
+
+\bibitem[Chandrasekaran et~al.(2014)]{or}
+Karthekeyan Chandrasekaran, Justin Thaler, Jonathan Ullman, and Andrew Wan.
+\href{https://karthik.ise.illinois.edu/pubs/private-marginals.pdf}{Faster private release of marginals on small databases}.
+In \emph{ITCS}, 2014.
+
+\bibitem[Chen et~al.(2026)]{sera}
+Zihao Chen, Fanxiang Xiong, Hongran Ren, Xuefeng Bai, Zhongxiang Dai, Kehai Chen, Zhiguo Zhang, Zhiyong Wang, and Yu Cheng.
+\href{https://arxiv.org/html/2609.36552v1}{SERA: Scale-equalized rollout allocation for maximum likelihood reinforcement learning}.
+arXiv:2609.36552v1, 2026.
+
+\bibitem[Davis and Recht(2025)]{davis}
+Damek Davis and Benjamin Recht.
+\href{https://arxiv.org/html/2510.13651v1}{What is the objective of reasoning with reinforcement learning?}
+arXiv:2510.13651v1, 2025.
+
+\bibitem[Pinkus and Strauss(1988)]{pinkus}
+A.~Pinkus and H.~Strauss.
+\href{https://doi.org/10.1093/imanum/8.1.1}{Best approximation with coefficient constraints}.
+\emph{IMA Journal of Numerical Analysis}, 8(1):1--22, 1988.
+
+\bibitem[Tajwar et~al.(2026)]{maxrl}
+Fahim Tajwar, Guanning Zeng, Yueer Zhou, Yuda Song, Daman Arora, Yiding Jiang, Jeff Schneider, Ruslan Salakhutdinov, Haiwen Feng, and Andrea Zanette.
+\href{https://proceedings.mlr.press/v306/tajwar26a.html}{Maximum likelihood reinforcement learning}.
+In \emph{ICML}, PMLR 306, pages 118190--118245, 2026. Numbering follows the \href{https://arxiv.org/html/2602.02710v1}{preprint}.
+
+\bibitem[Wei et~al.(2024)]{wei}
+Jiajin Wei, Ping He, and Tiejun Tong.
+\href{https://doi.org/10.1111/insr.12539}{Estimating the reciprocal of a binomial proportion}.
+\emph{International Statistical Review}, 92(1):1--16, 2024.
+
+\bibitem[Wu and Yang(2016)]{wu}
+Yihong Wu and Pengkun Yang.
+\href{https://arxiv.org/abs/1504.01227v2}{Chebyshev polynomials, moment matching, and optimal estimation of the unseen}.
+arXiv:1504.01227v2, 2016.
+
+\bibitem[Yang(1993)]{yang}
+Chengmin Yang.
+\href{https://doi.org/10.1216/rmjm/1181072547}{Uniqueness of best approximation with coefficient constraints}.
+\emph{Rocky Mountain Journal of Mathematics}, 23(3), 1993.
+
+\bibitem[Zhang et~al.(2026)]{pass}
+Jiahao Zhang, Xinling Wen, and Yu Chen.
+\href{https://arxiv.org/html/2612.08876v1}{Statistical limits and adaptive estimation of pass@$N$}.
+arXiv:2612.08876v1, 2026.
+
+\bibitem[Zhang(2026)]{zhang}
+Xiangyu Zhang.
+\href{https://arxiv.org/html/2612.14065v2}{Which way does the bias go? The implied objectives of reward-dependent sampling in RLVR}.
+arXiv:2612.14065v2, 2026.
+
+\bibitem[Zheng(2026)]{rl2ml}
+Yifu Zheng.
+\href{https://arxiv.org/html/2605.30154v1}{RL2ML: Finite-rollout surrogate objectives from reinforcement learning to maximum likelihood}.
+arXiv:2605.30154v1, 2026.
+\end{thebibliography}
+\end{document}
