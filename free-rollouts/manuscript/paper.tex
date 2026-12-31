@@ -1,0 +1,455 @@
+% Independent preprint, AI4Math template 2.0.
+\documentclass[twoside,11pt]{article}
+\usepackage[preprint]{jmlr2e}
+\usepackage{amsmath}
+\usepackage{color}
+\usepackage{booktabs}
+\hypersetup{pdftitle={Do Centered MaxRL Weights Improve Eight-Try Math Coverage?},pdfauthor={}}
+\ShortHeadings{Centered MaxRL Weights and Eight-Try Math Coverage}{}
+\firstpageno{1}
+\begin{document}
+\raggedbottom
+\title{Do Centered MaxRL Weights Improve\\Eight-Try Math Coverage?}
+\author{}
+\maketitle
+\thispagestyle{plain}
+
+\begin{abstract}
+When a language model can try a problem eight times, should training give more credit
+to a lone correct solution? We test a fixed table of group weights designed to reduce
+worst-case bias in a single centered MaxRL update. We train attention adapters in
+Qwen2.5-1.5B-Instruct and score freely generated solutions on 144 held-out GSM8K problems
+with six paired seeds. Selecting learning rate and temperature for eight-try coverage
+gives 93.75\% for the table and 91.78\% for centered MaxRL. The difference of 1.97
+percentage points has an approximate simultaneous 95\% interval of $[-1.30,5.24]$.
+Both score 93.75\% at the table's selected settings. Under a 1,024-token allowance,
+a 2.89-point gap shrinks to 0.19 points when selection targets this allowance.
+We find no supported crossover between one and eight tries. Short training,
+format-sensitive rewards and strong frozen performance limit what this experiment can
+establish about the weights.
+\end{abstract}
+\begin{keywords}
+verifiable rewards, MaxRL, policy gradients, pass@$k$, decoding temperature
+\end{keywords}
+
+\section{What changes when one solution is enough?}
+
+A solver can produce eight proposed solutions and still leave a reader with the hard job
+of choosing one. We ask a narrower question first. Does at least one solution end in
+the correct number? If a verifier can identify that solution, this quantity measures
+the opportunity to solve the problem. If the verifier is unavailable at deployment,
+the opportunity may go unused. We therefore also measure a simple vote that never
+sees the answer key.
+
+Consider two training problems with one and two correct answers in groups of eight.
+Centered MaxRL gives each group a gradient based on the successful responses relative
+to all responses. A previously proposed nonnegative table, called Positive, multiplies
+the first group's contribution by about 2.51 and discards the second group's
+contribution \citep{prior}. In a finite group the number of successes is noisy.
+The table was designed to approximate the gradient of log success probability in
+expectation over one draw of the group, for success probabilities at least 0.1.
+It can change update noise, and different problems share model parameters.
+A closer approximation at one step need not deliver more correct solutions after
+training.
+
+This experiment isolates a practical ambiguity. On the development split, Positive
+obtained exactly the same eight-try score at two temperatures with the smaller learning
+rate. The locked tie rule selected the cooler one. MaxRL selected the warmer one.
+On the held-out problems, switching only MaxRL's temperature to that cooler value
+accounts for the entire observed difference in eight-try coverage. The experiment
+therefore gives a reason to test decoding choices before paying for another training
+run. Its primary interval leaves a useful benefit possible.
+
+\section{Prior evidence and scope}
+
+\citet{maxrl} study maximum likelihood reinforcement learning. Finite-group surrogate
+objectives and reward-dependent sampling have been analyzed by \citet{rl2ml} and
+\citet{zhang}. SERA changes how attempts are allocated across prompts \citep{sera}.
+We keep eight attempts per training prompt. The table and its theoretical motivation
+come from \citet{prior}. The present study adds on-policy parameter updates and
+unrestricted answer generation in a pretrained language model. It introduces no new
+theorem.
+
+Direct optimization of multi-try success has precedents in PKPO \citep{pkpo} and
+budget-distribution reinforcement learning \citep{bdrl}. In Table~3 of the latter,
+BDRL-K16 trails MaxRL at one attempt on BeyondAIME with Qwen3-4B and leads at eight.
+Prompt interference offers one possible source of tradeoffs \citep{inter}.
+\citet{yang} study paired inference for crossovers and the effect of generation limits.
+\citet{chilaka} explicitly calibrate decoding and format on held-out data for the
+evaluation target. \citet{jo} document sensitivity to answer extraction.
+Our contribution is the controlled comparison of this particular table with common
+training code, direct token-budget selection and matched decoding cells. Neither
+crossovers nor calibration are new claims here.
+
+\section{Experiment}
+
+\subsection{Problems and responses}
+
+We use the main training file of GSM8K \citep{gsm}. A separate preliminary study
+restricted answers to two digits and trained an output layer. We exclude its 1,280
+training and development indices and the entire official test set. The latter was also
+used to screen near duplicates. After replacing digit strings with a common symbol and
+lowercasing, we reject word-trigram Jaccard similarity of at least 0.65 to a blocked
+or previously admitted question. From a fixed shuffled order we reserve 32 pilot
+problems, a training pool of 512, a development pool of 128 and a held-out pool of 352.
+We use the first 48 development and first 144 held-out problems. Removing the two-digit pilot changes the answer mix. The held-out problems never enter fitting or selection. Prior model exposure is unknown.
+
+The model is \href{https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct/tree/989aa7980e4cf806f80c7fef2b1adb7bc71aa306}{Qwen2.5-1.5B-Instruct}
+\citep{qwen}. Each prompt has a generic assistant message, the complete question
+and a request for concise calculations followed by a boxed number without units.
+The model sees no examples or reference solutions. It samples from the full softmax
+at the specified temperature until the end token or 384 generated tokens, whichever
+comes first. We use neither top-$k$ nor nucleus filtering. Each response is scored only
+after generation.
+
+The locked verifier compares exact decimal values with the reference. It accepts a
+single scalar box near the end, with limited trailing prose, or an explicit terminal
+answer without a box. A timeout, internal special token or unparseable answer earns zero.
+The definition measures recognized numerical success. We audit missed answers and
+check reasoning in a sample in Section~\ref{sec:scoring}.
+
+\subsection{Updates and controls}
+
+Let $r_i$ be the binary reward of the $i$th response, $h=\sum_i r_i$, and let $s_i$
+be the gradient of the sum of log probabilities of generated tokens under the current
+temperature-adjusted policy, including the stop token when present. For a mixed
+group we use the ascent direction
+\[
+       g_a=a_h\sum_{i=1}^{8}\left(\frac{r_i}{h}-\frac18\right)s_i .
+\]
+For $h=0$ or $8$ the direction is zero. Every batch averages over eight prompts,
+including all zero contributions. We never divide by response length or the number of
+active groups. Centered MaxRL has $a_h=1$. One changes only $a_1$ to 1.89. The Positive
+table for $h=1,\ldots,7$, rounded here, is
+\[
+       (2.51067,\ 0,\ 0.37130,\ 2.60338,\ 0,\ 1.14960,\ 1.04519).
+\]
+BDRL8 uses $a_h=h(1-h/8)^7$, the plug-in advantage from Algorithm~1 of \citet{bdrl}
+with its deployment budget fixed at eight and the same group averaging. This is a
+control for the objective within our trainer. Frozen has no trainable parameters.
+
+We use rank-eight LoRA \citep{lora} for query and value projections of the last four
+Transformer blocks, with unit scale and 155,648 trainable parameters. The input
+factors start Gaussian with variance $1/1536$ and the output factors start at zero.
+All methods start from the same policy. We pair initialization, prompt order and
+per-step sampling streams across methods. Each step samples fresh responses at
+temperature 0.8, computes the score at that temperature and takes one AdamW update
+with zero weight decay and a global gradient norm limit of one. A batch with no
+active group would leave optimizer state unchanged. The single-update theory does
+not model clipping, momentum or adaptation across steps.
+
+Each fit reserves room for an entire batch of $64\times384$ tokens before drawing
+it. A fit stops when that reservation would exceed a ceiling of 147,456 emitted
+tokens or after 32 batches. Actual fits take eight or nine steps. This rule avoids
+dropping a sampled batch on account of its realized length. It leaves some allowance
+unused. Table~\ref{tab:cost} reports actual costs.
+
+\subsection{Selection and uncertainty}
+
+The protocol and core code were hash-locked before the first formal run.
+Two development seeds select learning rate $0.0002$ or $0.0008$ and evaluation
+temperature $0.55$ or $0.90$ separately for each trainable method. Frozen uses the
+same temperature choices. Ties favor the lower learning rate, then the lower
+temperature. We freeze the choices before using six fresh paired seeds. We also
+evaluate every fixed cell. The primary choice maximizes development pass@8.
+Two parallel choices maximize pass@1 or coverage under 1,024 generated tokens.
+
+Given $c$ successes in eight independent candidates, we estimate pass@$k$ by
+$1-\binom{8-c}{k}/\binom{8}{k}$ \citep{pass}. At $k=8$ each problem and seed give
+one binary event. For a token cap, consume candidates in order until the cap or
+eight candidates. A partial final answer spends the balance and fails. Average
+over all eight cyclic offsets without counting them as independent observations.
+We never stop at the first success. These are deployment simulations using the same
+sampled sequences.
+
+We pair on both seed and problem and weight problems equally. In each of 12,000
+bootstrap draws we resample six seeds and 144 problems independently with replacement
+and apply those indices to all contrasts. The family contains the eight values of
+$k$ for each of two pass-based selections, three token contrasts with MaxRL and
+six contrasts with the other controls. We multiply each bootstrap standard deviation
+by the 95th percentile of the largest absolute standardized centered deviation across
+these 25 endpoints (3.0934). The approximate simultaneous intervals condition on
+the development choices. There are only six training seeds. Bootstrap coverage
+is uncertain, especially near the ceiling.
+
+We set a useful gain at three percentage points. The rule for a stable advantage
+requires an eight-try lower endpoint above three, at least five positive seed
+differences and a positive 1,024-token lower endpoint. Distinctiveness also requires
+beating each alternative at eight tries. A supported crossover needs intervals
+strictly on opposite sides of zero at two ordered values of $k$. We reserve
+practical equivalence for a band entirely inside $[-3,3]$ points.
+
+
+\section{Results}
+
+\subsection{A tie on development changes the comparison}
+
+The four trained methods each reach 91 of 96 development problem-seed pairs at
+their best pass@8 setting. Frozen covers 90. At learning rate 0.0002, Positive
+covers 91 at both temperatures, whereas MaxRL covers 88 at 0.55 and 91 at 0.90.
+A difference of three development events therefore sends the two methods to
+different temperatures. We retain the original rule in Table~\ref{tab:main}.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lrrrrrrr}
+\toprule
+Method & Rate & Temp. & $k=1$ & $k=3$ & $k=8$ & 1,024 & Vote\\
+\midrule
+MaxRL    & 2 & .90 & 65.49 & 84.97 & 91.78 & 85.17 & 87.27\\
+Positive & 2 & .55 & 73.32 & 88.54 & 93.75 & 88.06 & 89.81\\
+One      & 8 & .90 & 67.39 & 85.96 & 92.82 & 86.34 & 87.96\\
+BDRL8    & 2 & .90 & 65.28 & 84.81 & 92.01 & 85.42 & 85.88\\
+Frozen   & -- & .55 & 73.06 & 88.35 & 93.29 & 87.92 & 89.93\\
+\bottomrule
+\end{tabular}
+\caption{Held-out percentages after selecting for pass@8. Rates are in units of
+$10^{-4}$. The 1,024 column caps output tokens across up to eight attempts. Vote
+uses the most frequent parseable answer among eight, breaking ties by first
+occurrence and failing if no answer is parseable.}
+\label{tab:main}
+\end{table}
+
+Across the $6\times144=864$ held-out pairs, Positive covers 810 and MaxRL 793.
+Positive alone covers 26 and MaxRL alone covers nine. These disagreements occur
+on just 22 distinct problems. The six pass@8 differences, in percentage points,
+are $2.78,0,2.08,1.39,2.78,2.78$. Leaving out one seed at a time gives means
+from 1.81 to 2.36. The simultaneous interval spans zero and three
+(Table~\ref{tab:band}). Five positive signs do not suffice to show a stable useful
+gain. Against Frozen, the interval is inside the three-point margin for these
+selected policies.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{llrrr}
+\toprule
+Selection & Control & Metric & Difference & Simultaneous 95\% interval\\
+\midrule
+Pass@8 & MaxRL & Pass@1 & $+7.83$ & $[4.77,10.88]$\\
+       & MaxRL & Pass@3 & $+3.56$ & $[0.83,6.29]$\\
+       & MaxRL & Pass@8 & $+1.97$ & $[-1.30,5.24]$\\
+       & MaxRL & 1,024 tokens & $+2.89$ & $[0.17,5.62]$\\
+       & One & Pass@8 & $+0.93$ & $[-2.76,4.61]$\\
+       & BDRL8 & Pass@8 & $+1.74$ & $[-2.09,5.56]$\\
+       & Frozen & Pass@8 & $+0.46$ & $[-1.93,2.85]$\\
+       & Frozen & 1,024 tokens & $+0.14$ & $[-1.28,1.57]$\\
+\midrule
+Pass@1 & MaxRL & Pass@1 & $+0.59$ & $[-1.22,2.41]$\\
+       & MaxRL & Pass@8 & $-0.58$ & $[-2.47,1.32]$\\
+1,024 tokens & MaxRL & 1,024 tokens & $+0.19$ & $[-0.95,1.33]$\\
+\bottomrule
+\end{tabular}
+\caption{Positive minus the listed control in percentage points. Both methods
+use the selection rule in the first column. The full family is in
+\texttt{reported/contrasts.csv}.}
+\label{tab:band}
+\end{table}
+
+\subsection{Matching temperature and checking for reversals}
+
+Keeping the MaxRL checkpoint fixed and lowering its temperature to 0.55 gives
+810 successes, the same count as Positive. Five pairs favor each method exclusively.
+This comparison, specified as a grid sensitivity check, is more informative about
+the weights than the contrast of differently tuned policies alone. In the opposite
+direction, keeping both at 0.90 leaves a 0.93-point difference. These are both
+possible comparisons at the lower rate because of the development tie.
+None of the four matched pass@8 differences exceeds one point in absolute value
+(Table~\ref{tab:matched}). Some matched intervals still admit gains above three.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{rrrrrr}
+\toprule
+Rate & Temp. & Pass@1 & Pass@3 & Pass@8 & 1,024 tokens\\
+\midrule
+2 & .55 & $+0.12$ & $+0.03$ & $0.00$ & $+0.19$\\
+2 & .90 & $+0.09$ & $+0.64$ & $+0.93$ & $+0.85$\\
+8 & .55 & $+0.59$ & $+0.18$ & $-0.58$ & $+0.16$\\
+8 & .90 & $-0.81$ & $+0.08$ & $+0.12$ & $+0.22$\\
+\bottomrule
+\end{tabular}
+\caption{Positive minus MaxRL under identical settings, in percentage points.
+Rates are in units of $10^{-4}$. These four cells are descriptive.}
+\label{tab:matched}
+\end{table}
+
+Selecting for pass@1 sends both methods to rate 0.0008 and temperature 0.55.
+Positive scores 74.67\% versus 74.07\% at one try, then 93.06\% versus 93.63\%
+at eight. The first negative mean occurs at five attempts. The difference moves
+from $+0.025$ points at four to $-0.151$ at five. All eight simultaneous intervals
+include zero. Under pass@8 selection, the means stay positive, with lower endpoints
+above zero only for $k=1$ through 4. Neither selection supports a crossover (Figure~\ref{fig:cross}).
+
+\input{figure.tex}
+
+\subsection{Changing the target to tokens}
+
+Under pass@8 selection the 1,024-token difference is positive even after simultaneous
+adjustment. It describes two policies with different decoding temperatures.
+They fit an average of 3.88 and 4.14 completed attempts, respectively, within the
+allowance, counting an attempt that reaches its own length cap as completed for
+cost accounting. Using only the original order gives 88.77\% and 85.30\%.
+Charging the prompt anew for each attempt as well gives 85.42\% and 81.67\%
+averaged over cyclic offsets.
+
+Selecting directly for 1,024 tokens instead sends both methods to rate 0.0002
+and temperature 0.55. The resulting coverage is 88.06\% versus 87.88\%.
+The interval for the difference lies within the prespecified three-point margin.
+This narrower conclusion is specific to the token target. It does not resolve
+the wider primary pass@8 interval.
+
+\section{Auditing what counts as a solution}\label{sec:scoring}
+
+A solver can give the right value and still fail the output contract. For example,
+a correct number in prose earns no credit if it
+lacks both a box and an explicit terminal answer marker. In a masked reading of
+12 accepted hits and 12 naturally ended format failures from the primary two
+policies, all 12 hits had the reference value and a plausible calculation.
+Eleven of the 12 rejected answers also gave the reference value. One rejected response omitted the final calculation. These small, stratified samples document failure modes. They do
+not estimate an overall error rate or certify all reasoning.
+
+We then inspected missed groups. Among 54 zero-hit groups for Positive and 71 for
+MaxRL, we screened naturally ended, unparsed responses containing the reference
+number somewhere. Reading final statements recovered at least one clear matching
+answer in nine and twelve groups respectively. Some correct answers used words in place of a scalar. Adding only these
+witnesses gives 819 versus 805 covered pairs. At the matched cooler temperature,
+both reach 819. This unmasked, reference-assisted audit is retrospective and
+cannot serve as a deployable verifier. We retain every original score.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lrrr}
+\toprule
+Rule at eight tries & Positive & MaxRL & Frozen\\
+\midrule
+Locked, 384 tokens per try & 93.75 & 91.78 & 93.29\\
+Terminal box only & 76.74 & 82.29 & 76.04\\
+More permissive extraction & 93.98 & 92.59 & 93.52\\
+End by 192 tokens & 54.75 & 66.32 & 53.82\\
+End by 256 tokens & 78.59 & 80.67 & 78.47\\
+End by 320 tokens & 90.39 & 88.54 & 89.35\\
+\bottomrule
+\end{tabular}
+\caption{Descriptive sensitivity of pass@8 in percent, keeping the original
+pass@8 choices. Shorter caps count any response still running at the cap as a
+failure. They replay prefixes and do not retrain the model.}
+\label{tab:judge}
+\end{table}
+
+Table~\ref{tab:judge} changes the ranking by changing either the format rule or
+the response cap. Permissive extraction additionally accepts a matching last
+numeric box or a sole number on the last line of a terminated response. It can
+mistake an operand for an answer. Requiring at least 64 generated tokens leaves
+both primary pass@8 values unchanged. Pairing each candidate set instead with
+each of the 143 other answer keys produces mean eight-try hit rates of 1.48\%
+and 1.63\%. This collision check cannot identify lucky guesses on the correct
+problem. Voting in Table~\ref{tab:main} gives another check independent of access
+to the reference at selection time. The highest voting score there is Frozen's.
+
+\section{Resource accounting and verification}
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lrrrr}
+\toprule
+Method & Fit tokens & All outputs & All responses & Timed seconds\\
+\midrule
+MaxRL & 2,106,581 & 9,585,619 & 39,488 & 6,461\\
+Positive & 2,106,824 & 9,589,639 & 39,488 & 6,336\\
+One & 2,060,994 & 9,550,421 & 39,296 & 6,447\\
+BDRL8 & 2,071,783 & 9,551,253 & 39,360 & 6,477\\
+Frozen & 0 & 3,739,078 & 15,360 & 2,256\\
+\bottomrule
+\end{tabular}
+\caption{Physical experiment across development, fresh fits and the entire
+held-out grid. Outputs count emitted tokens. Timings include scoring and backward
+passes within each job. Pilots and independent replays are excluded.}
+\label{tab:cost}
+\end{table}
+
+The experiment ran serially on one RTX 4060 Laptop GPU with 8~GiB of memory.
+The 64 fits used 34,752 responses and the 144 evaluations used 138,240.
+Shared prompt prefill consumed 2,146,213 input tokens before padding, equivalent
+to 17,169,704 logical input tokens if each prompt were charged eight times.
+The 42,016,010 emitted tokens required 66,293,760 batch slots because finished
+sequences share batches with longer ones. Generation took 25,358 seconds,
+verification about 31 and backward passes with optimizer updates about 2,587.
+Peak allocated and reserved GPU memory were 4,843 and 5,486 MiB. Timings describe
+one device, without a speed comparison. The primary six Positive fits and their
+selected evaluations used 795,516 and 1,736,730 output tokens, respectively.
+MaxRL used 778,852 and 1,638,093. Equal limits leave different actual costs.
+
+As an additional accounting check, give each method three million output tokens
+in total. Charge the full development search and the six selected fits, then
+divide what remains equally among the 864 test pairs, retaining at most eight
+attempts per pair. For pass@8 choices this yields 88.77\% for Positive, 86.34\%
+for MaxRL and 93.29\% for Frozen. Frozen avoids training costs and can afford
+nearly the maximum response length on every attempt. With token-selected choices,
+Positive and MaxRL give 88.77\% and 89.11\%. This post hoc scenario depends on
+how many problems share training costs. It excludes research-only evaluations
+of unused settings. It does not price the additional computation of training.
+
+The training logs count 1,096 groups each for Positive and MaxRL. Positive has
+62 zero-hit groups, 207 perfect groups and 169 mixed groups with zero table
+weight, leaving 658 active. MaxRL has 814 active. Of 137 steps per rule, 93 and 85 reach the gradient limit. In the selected held-out evaluations, 6.25\%
+and 8.22\% of problem-seed pairs have zero hits. These empirical frequencies
+below 0.1 do not identify latent success probabilities. We retain them in all
+primary averages.
+
+We rechecked all 1,024 combinations of binary reward vectors and weighting rules.
+On the first batch of one fresh seed, a standard log-softmax gradient check
+reproduced all four recorded gradient norms within 0.2\%. All 64 training
+responses and 192 responses from three evaluation checkpoints replayed token for
+token on the same machine. A second computation enumerated subsets for the
+coverage estimates and recovered all 25 simultaneous intervals. BF16 decoding
+and full-sequence scoring differ numerically. In an eight-prefix diagnostic the
+largest next-token total variation was 0.0482 before updates and 0.0661 after
+four pilot updates. Replay does not guarantee equality to another implementation.
+
+\section{Limits and next decision}
+
+The primary result is inconclusive at the three-point margin. The token-selected
+comparison is more precise and does not justify replacing a tuned baseline in this
+setting. Positive discards many informative groups, but the experiment cannot
+separate the effect of that loss from clipping or the other table entries.
+The strong frozen model, two learning rates, two temperatures, eight or nine
+optimizer steps and small calibration set all restrict extrapolation. The same
+144 problems occur across seeds. Their availability during model development
+is unknown. An unseen benchmark with lower initial coverage, longer training,
+a more robust prevalidated answer extractor and independent calibration splits
+would give a stronger test. A claim about reasoning quality would additionally
+require systematic verification of the solutions themselves.
+
+\section*{Reproducibility and disclosure}
+\paragraph{Which choices can be verified?}
+The primary comparison uses the originally selected policies, even when another
+setting later scores higher. The public lock identifies the original code and the protocol stripped of one administrative sentence. The selection file in the reported tables identifies the chosen cells. The two development seeds are 1801
+and 1802, and the evaluation seeds run from 2401 to 2406. In an exploratory
+resampling check, we drew the two development seed indices and 48 problem
+indices with replacement 8,000 times. With the same tie rule, Positive kept
+the lower rate and temperature on every draw. MaxRL kept the lower rate and
+higher temperature on 5,723 draws. This check quantifies the sensitivity of
+selection on these records. It does not account for unobserved development
+problems or propagate selection uncertainty into the primary intervals.
+
+\paragraph{What can be replayed?}
+The public supplement includes aggregate hit histograms for each setting and seed.
+They support a CPU recalculation of pass@$k$, the development choices and the
+matched point differences. The reported standard deviations and common critical
+value allow interval arithmetic to be checked. A new paired bootstrap requires
+the original pairing structure. For that check, run the supplied generation and
+analysis programs on the pinned public inputs. We withhold response tokens,
+question-level records and adapters. The numerical replay and reading audits in
+this paper refer to the original experiment. New draws can differ across machines.
+
+\paragraph{Scope of the materials.}
+The \href{https://github.com/Myles-AI-Research/centered-maxrl-weights/tree/v1.1.0/free-rollouts}{v1.1.0 supplement}
+contains the protocol, code, aggregate tables, figure and reconstruction instructions.
+AI assisted implementation, analysis, review and drafting. This is an independent
+preprint. The original text and tables are offered under
+\href{https://creativecommons.org/licenses/by/4.0/}{CC BY 4.0} with attribution
+to the Centered MaxRL Weights project, to the extent rights apply. External
+materials retain their original terms.
+
+\input{references.tex}
+\end{document}

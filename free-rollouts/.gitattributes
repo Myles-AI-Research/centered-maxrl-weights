@@ -1,0 +1,9 @@
+# Preserve the byte-level experimental lock, including the original line endings.
+engine.py -text
+corpus.py -text
+metrics.py -text
+run.py -text
+PROTOCOL.md -text
+lock.json -text
+reported/* -text
+manuscript/paper.pdf binary

@@ -1,5 +1,43 @@
 # How many attempts does centered MaxRL need?
 
+[English](README.md) · [简体中文](README.zh.md)
+
+If a model solves a math problem just once in eight tries, should that rare success count more during training? **Positive** is a table that changes the size of the centered MaxRL update according to the number of correct attempts. It multiplies a one-hit group's update by about 2.51 and gives zero weight to groups with two or five hits. We designed it to reduce bias in one expected update. We then tested whether it helps a model solve more problems after training.
+
+[Theory paper](paper/paper.pdf) · [Language model study](free-rollouts/manuscript/paper.pdf) · [Check the results](free-rollouts/README.md) · [Lean proofs](formal/README.md)
+
+## What happened when the model wrote full solutions?
+
+**We could not establish a stable advantage for Positive.** Qwen2.5-1.5B-Instruct generated up to eight solutions per problem. Pass@8 means at least one final answer was graded correct. Someone still has to identify it. For Positive, 93.75% of groups included a correct answer, while taking the most frequent readable answer gave 89.81%. Neither score checks each reasoning step.
+
+We used **144 distinct held-out GSM8K problems**, each evaluated with six paired seeds. That gives 864 problem–seed pairs. We selected settings on separate development problems before scoring the held-out set.
+
+| Comparison | Positive | Centered MaxRL | Positive minus MaxRL |
+|---|---:|---:|---:|
+| Primary Pass@8, each tuned for eight tries | 810/864 (93.75%) | 793/864 (91.78%) | +1.97 pp [−1.30, +5.24] |
+| Diagnostic Pass@8, both at rate 0.0002 and temperature 0.55 | 810/864 | 810/864 | 0.00 pp |
+| Coverage within 1,024 output tokens, tuned for eight tries | 88.06% | 85.17% | +2.89 pp [+0.17, +5.62] |
+| Coverage within 1,024 output tokens, tuned for that allowance | 88.06% | 87.88% | +0.19 pp [−0.95, +1.33] |
+
+The intervals are approximate simultaneous 95% bands in percentage points across 25 planned comparisons, pairing both questions and seeds and holding the development choices fixed. The primary band includes zero and the prespecified useful gain of three points. The data leave both possibilities open. We found no statistically supported reversal between one and eight attempts.
+
+**Why check temperature?** Both methods chose learning rate 0.0002. On development, Positive covered 91 of 96 pairs at both temperatures, so the tie rule chose 0.55. MaxRL covered 88 at 0.55 and 91 at 0.90. Keeping the same trained MaxRL adapters and changing only decoding to 0.55 erased the observed 17-pair gap. Each method then covered five pairs the other missed. This diagnostic keeps the original primary comparison intact.
+
+All four [matched settings](free-rollouts/reported/matched.csv) are shown below. Entries are descriptive differences in percentage points, Positive minus MaxRL.
+
+| Learning rate | Temperature | Pass@1 | Pass@3 | Pass@8 | 1,024 tokens |
+|---:|---:|---:|---:|---:|---:|
+| 0.0002 | 0.55 | +0.12 | +0.03 | 0.00 | +0.19 |
+| 0.0002 | 0.90 | +0.09 | +0.64 | +0.93 | +0.85 |
+| 0.0008 | 0.55 | +0.59 | +0.18 | −0.58 | +0.16 |
+| 0.0008 | 0.90 | −0.81 | +0.08 | +0.12 | +0.22 |
+
+Under Pass@8 selection the frozen model reached 93.29% with temperature tuning alone. One, which only increases the weight for a lone hit, reached 92.82%. The BDRL8 objective control reached 92.01%. The trained methods used only eight or nine LoRA steps per fit. The model could finish freely or reach a 384-token cap. Truncation and malformed answers counted as failures. Changing the scoring format or cap can change the ranking. Pretraining exposure is unknown. These results concern this small model and training budget.
+
+To recalculate the headline estimates with standard-library Python, run `python -B free-rollouts/check.py` from the root. The [supplement](free-rollouts/README.md) distinguishes checks on public aggregates from checks that require new generations.
+
+## Exact group sizes for a single expected update
+
 With eight tries on a hard question, a trainer often sees zero correct answers. It can make a rare success count for more. But how much more, and how noisy will training become?
 
 Suppose the unknown success probability is at least 10%. We want each question's **expected update** to scale its log-success gradient within 5% of the intended amount. In the fixed-group model below, the exact minimum group sizes are
@@ -71,7 +109,7 @@ python -B formal/check.py --negative
 
 The [proof map](formal/README.md) lists the exact targets and gaps. The checker assembles the source fragments into a named file in a temporary directory, checks the axiom reports and removes that copy. The second run requires two specific type errors after a correct numerical control. The negative fragments are excluded from the positive build.
 
-## Does less bias help training?
+## Synthetic training experiments in v1.0.0
 
 The [experiment protocol](bench/PROTOCOL.md) and [seed records](bench/results/test.csv) cover two synthetic shared-parameter policies with a rank verifier. We compare 13 methods, including a calibrated common scale, one-hit rules, historical SERA allocation and fixed RL2ML estimators. We match answer counts and tuning grids. These are single-action experiments, with no language model or external data.
 
@@ -102,10 +140,12 @@ python -B check_links.py
 
 The first command downloads the pinned external style and verifies its SHA-256. Use `--local PATH` for a saved copy. To reproduce the build date set `SOURCE_DATE_EPOCH=1798572000` before compiling. The link audit checks internal destinations and external URI strings. It does not require network access.
 
-This independent research release used AI assistance in developing the proofs, generating and auditing code, checking literature and drafting the manuscript. It has not undergone external peer review. Version v1.0.0 identifies the research materials. File digests are in [SHA256SUMS](SHA256SUMS).
+This independent research release used AI assistance in developing the proofs, generating and auditing code, checking literature and drafting the manuscript. It has not undergone external peer review. Version v1.0.0 identifies the original study. Version v1.1.0 adds the [free-generation experiment](free-rollouts/README.md) with a second English preprint and aggregate results. File digests are in [SHA256SUMS](SHA256SUMS).
 
 * Original Python code, executable examples and Lean sources are under the [MIT License](LICENSE). Retain the copyright and permission notices with copies or substantial portions.
 * Original text, the manuscript including the PDF and tables, documentation and generated CSV records are available under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) to the extent rights apply. Credit the project, link the source and license, keep existing notices and indicate changes.
-* The template helpers `paper/build.py` and `paper/check_pdf.py` and the underlying starter retain their [MIT notice](paper/STYLE-LICENSE). The official [JMLR style](https://github.com/JmlrOrg/jmlr-style-file/blob/f413f638b407af76074813f8f88a82a7a5a81e9d/jmlr2e.sty) is fetched separately. External works, fonts and dependencies retain their own terms. The grant covers only material we have the right to license.
+* The [supplement template helpers](free-rollouts/manuscript/STYLE-LICENSE) retain their own MIT notice. The template helpers `paper/build.py` and `paper/check_pdf.py` and the underlying starter retain their [MIT notice](paper/STYLE-LICENSE). The official [JMLR style](https://github.com/JmlrOrg/jmlr-style-file/blob/f413f638b407af76074813f8f88a82a7a5a81e9d/jmlr2e.sty) is fetched separately. External works, fonts and dependencies retain their own terms. The grant covers only material we have the right to license.
 
 Suggested attribution — *How Many Attempts Does Centered MaxRL Need? Minimax Bias and Update Noise*, Centered MaxRL Weights project, [v1.0.0](https://github.com/Myles-AI-Research/centered-maxrl-weights/tree/v1.0.0), 2026.
+
+Suggested attribution for the supplement — *Do Centered MaxRL Weights Improve Eight-Try Math Coverage?*, Centered MaxRL Weights project, [v1.1.0](https://github.com/Myles-AI-Research/centered-maxrl-weights/tree/v1.1.0/free-rollouts), 2026.
